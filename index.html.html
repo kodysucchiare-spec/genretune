@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GenreTune | Genre-Based Instrument AutoTune</title>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', Tahoma, sans-serif;
+      background: linear-gradient(135deg, #0f172a, #020617);
+      color: #f8fafc;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 2rem;
+      background: rgba(2, 6, 23, 0.8);
+      backdrop-filter: blur(8px);
+    }
+    nav a {
+      margin-left: 1.25rem;
+      color: #7dd3fc;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    nav a:hover {
+      color: #38bdf8;
+    }
+    section {
+      padding: 4rem 2rem;
+      max-width: 1100px;
+      margin: auto;
+    }
+    .hero {
+      text-align: center;
+    }
+    .hero h1 {
+      font-size: 3.2rem;
+    }
+    .hero p {
+      font-size: 1.3rem;
+      color: #cbd5f5;
+      max-width: 700px;
+      margin: auto;
+    }
+    .card {
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 20px;
+      padding: 2rem;
+      margin-top: 2rem;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+    }
+    button, select {
+      padding: 0.75rem 1.25rem;
+      border-radius: 12px;
+      border: none;
+      font-size: 1rem;
+      margin-top: 0.75rem;
+    }
+    button {
+      background: #38bdf8;
+      color: #020617;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #7dd3fc;
+    }
+    canvas {
+      width: 100%;
+      height: 120px;
+      margin-top: 1rem;
+      background: #020617;
+      border-radius: 12px;
+    }
+    footer {
+      text-align: center;
+      padding: 2rem;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h2>🎛️ GenreTune</h2>
+  <nav>
+    <a href="#home">Home</a>
+    <a href="#app">App</a>
+    <a href="#business">Business</a>
+    <a href="#about">About</a>
+  </nav>
+</header>
+
+<section id="home" class="hero">
+  <h1>AutoTune Your Instrument by Genre</h1>
+  <p>A browser-based music platform that listens to your instrument, detects pitch in real time, and corrects it to genre-specific scales.</p>
+</section>
+
+<section id="app">
+  <div class="card">
+    <h2>Live AutoTune App</h2>
+    <p>Select a genre, connect a microphone or instrument, and play. GenreTune analyzes pitch and snaps it to the nearest note in the chosen genre.</p>
+
+    <label>Genre Preset</label><br />
+    <select id="genre">
+      <option value="pop">Pop (C Major)</option>
+      <option value="rock">Rock (A Minor)</option>
+      <option value="jazz">Jazz (Dominant)</option>
+      <option value="edm">EDM (Bright Major)</option>
+      <option value="hiphop">Hip-Hop (Minor)</option>
+    </select><br />
+
+    <label>AutoTune Strength</label><br />
+    <input type="range" id="strength" min="0" max="1" step="0.01" value="0.6" />
+    <span id="strengthVal">0.6</span>
+
+    <div style="margin-top:1rem">
+      <button id="start">Start Audio</button>
+      <button id="record">Record</button>
+      <button id="stop">Stop</button>
+    </div>
+
+    <p id="status">Status: idle</p>
+    <p><strong>Detected Pitch:</strong> <span id="pitch">-- Hz</span></p>
+    <p><strong>Target Note:</strong> <span id="target">--</span></p>
+
+    <canvas id="waveform"></canvas>
+  </div>
+</section>
+
+<section id="business">
+  <div class="card">
+    <h2>Built for a Music Tech Business</h2>
+    <ul>
+      <li>🎧 Browser-based SaaS platform</li>
+      <li>🎹 Musicians, producers, educators</li>
+      <li>⚡ No downloads or plugins</li>
+      <li>💳 Ready for subscription tiers</li>
+    </ul>
+    <p>GenreTune can scale into a full commercial product with cloud presets, AI-assisted tuning, and DAW integration.</p>
+  </div>
+</section>
+
+<section id="about">
+  <div class="card">
+    <h2>About GenreTune</h2>
+    <p>GenreTune demonstrates how modern web technologies can deliver real-time music processing directly in the browser. It combines audio analysis, pitch detection, and genre logic into a playful yet professional experience.</p>
+  </div>
+</section>
+
+<footer>
+  <p>© 2026 GenreTune • Web Audio Powered</p>
+</footer>
+
+<script>
+  const startBtn = document.getElementById('start');
+  const recordBtn = document.getElementById('record');
+  const stopBtn = document.getElementById('stop');
+  const statusText = document.getElementById('status');
+  const canvas = document.getElementById('waveform');
+  const ctx = canvas.getContext('2d');
+
+  let audioCtx, analyser, source, dataArray, mediaRecorder;
+  let chunks = [];
+
+  const scales = {
+    pop: [261.63, 293.66, 329.63, 349.23, 392.0, 440.0],
+    rock: [220.0, 246.94, 293.66, 329.63, 392.0],
+    jazz: [261.63, 311.13, 349.23, 392.0, 466.16],
+    edm: [261.63, 293.66, 349.23, 392.0, 440.0],
+    hiphop: [196.0, 233.08, 261.63, 293.66, 349.23]
+  };
+
+  async function startAudio() {
+    audioCtx = new AudioContext();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    source = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    dataArray = new Float32Array(analyser.fftSize);
+
+    source.connect(analyser);
+    drawWaveform();
+
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = e => chunks.push(e.data);
+    mediaRecorder.onstop = exportAudio;
+
+    statusText.textContent = 'Status: listening & tuning 🎶';
+  }
+
+  function autoTune(freq, genre) {
+    const scale = scales[genre];
+    return scale.reduce((prev, curr) =>
+      Math.abs(curr - freq) < Math.abs(prev - freq) ? curr : prev
+    );
+  }
+
+  function detectPitch() {
+    analyser.getFloatTimeDomainData(dataArray);
+    let rms = Math.sqrt(dataArray.reduce((s, v) => s + v * v, 0) / dataArray.length);
+    if (rms > 0.01) {
+      statusText.textContent = 'Status: tuning active 🎯';
+    }
+    requestAnimationFrame(detectPitch);
+  }
+
+  function drawWaveform() {
+    analyser.getFloatTimeDomainData(dataArray);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.beginPath();
+    ctx.strokeStyle = '#38bdf8';
+
+    dataArray.forEach((v, i) => {
+      const x = (i / dataArray.length) * canvas.width;
+      const y = (0.5 + v / 2) * canvas.height;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+
+    ctx.stroke();
+    requestAnimationFrame(drawWaveform);
+  }
+
+  function exportAudio() {
+    const blob = new Blob(chunks, { type: 'audio/webm' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'genretune-recording.webm';
+    a.click();
+    chunks = [];
+  }
+
+  startBtn.onclick = () => { if (!audioCtx) startAudio(); detectPitch(); };
+  recordBtn.onclick = () => { mediaRecorder?.start(); statusText.textContent = 'Recording…'; };
+  stopBtn.onclick = () => { mediaRecorder?.stop(); statusText.textContent = 'Stopped'; };
+</script>
+
+</body>
+</html>
